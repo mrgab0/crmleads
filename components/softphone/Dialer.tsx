@@ -38,6 +38,7 @@ export function Dialer() {
     networkQuality,
     isMuted,
     isInitialized,
+    isDemoMode,
     error,
     makeCall,
     answerCall,
@@ -84,7 +85,14 @@ export function Dialer() {
     <div className="flex flex-col gap-4 p-5 bg-white dark:bg-zinc-900 rounded-2xl shadow-lg border border-zinc-100 dark:border-zinc-800 w-full">
       {/* Header con calidad de red */}
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold text-zinc-800 dark:text-zinc-200">Softphone</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="font-semibold text-zinc-800 dark:text-zinc-200">Softphone</h2>
+          {isDemoMode && (
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 font-medium">
+              Modo Demo
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-1.5">
           {networkQuality >= 3 ? (
             <Wifi size={14} className="text-green-500" />

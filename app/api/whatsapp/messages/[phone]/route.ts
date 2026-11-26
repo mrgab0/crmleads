@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured } from '@/lib/runtime-config';
+import { getDemoWhatsAppMessages } from '@/lib/demo-store';
 import { Message } from '@/models/Message';
 
 export async function GET(
@@ -12,6 +14,12 @@ export async function GET(
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+
+    if (!isDatabaseConfigured()) {
+      return NextResponse.json({
+        messages: getDemoWhatsAppMessages(params.phone),
+      });
     }
 
     const phone = decodeURIComponent(params.phone).replace('whatsapp:', '').trim();

@@ -9,11 +9,15 @@ export function useTwilioDevice() {
   const [networkQuality, setNetworkQuality] = useState<number>(5);
   const [isMuted, setIsMuted] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [isDemoMode, setIsDemoMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const deviceRef = useRef<any>(null);
   const activeCallRef = useRef<TwilioCall | null>(null);
+  const demoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const demoCallStartRef = useRef<number | null>(null);
+  const demoNumberRef = useRef<string>('');
 
   // Inicializar Twilio Device con token
   const initializeDevice = useCallback(async () => {
@@ -26,8 +30,16 @@ export function useTwilioDevice() {
         throw new Error('No se pudo obtener el token de voz');
       }
 
-      const { token } = await res.json();
+      const { token, demoMode } = await res.json();
+      if (demoMode) {
+        setIsDemoMode(true);
+        setIsInitialized(true);
+        setNetworkQuality(5);
+        return;
+      }
+
       if (!token) throw new Error('Token vacío');
+      setIsDemoMode(false);
 
       // Import dinámico para evitar errores de SSR con WebRTC
       const { Device, Call } = await import('@twilio/voice-sdk');
@@ -83,6 +95,9 @@ export function useTwilioDevice() {
     initializeDevice();
 
     return () => {
+      if (demoTimerRef.current) {
+        clearTimeout(demoTimerRef.current);
+      }
       if (activeCallRef.current) {
         activeCallRef.current.disconnect();
       }
@@ -94,7 +109,23 @@ export function useTwilioDevice() {
 
   // Realizar llamada saliente
   const makeCall = async (phoneNumber: string) => {
-    if (!deviceRef.current || !isInitialized) {
+    if (!isInitialized) {
+      setError('El teléfono aún no está conectado a la red');
+      return;
+    }
+
+    if (isDemoMode) {
+      setCallStatus('connecting');
+      setError(null);
+      demoNumberRef.current = phoneNumber;
+      demoTimerRef.current = setTimeout(() => {
+        demoCallStartRef.current = Date.now();
+        setCallStatus('in-call');
+      }, 900);
+      return;
+    }
+
+    if (!deviceRef.current) {
       setError('El teléfono aún no está conectado a la red');
       return;
     }
@@ -155,6 +186,37 @@ export function useTwilioDevice() {
 
   // Colgar llamada
   const hangup = () => {
+    if (isDemoMode) {
+      if (demoTimerRef.current) {
+        clearTimeout(demoTimerRef.current);
+        demoTimerRef.current = null;
+      }
+      const duration = demoCallStartRef.current
+        ? Math.max(1, Math.round((Date.now() - demoCallStartRef.current) / 1000))
+        : 0;
+      demoCallStartRef.current = null;
+
+      if (demoNumberRef.current) {
+        const calledNumber = demoNumberRef.current;
+        demoNumberRef.current = '';
+        fetch('/api/calls', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from: '+15550000000',
+            to: calledNumber,
+            direction: 'outbound',
+            status: duration > 0 ? 'completed' : 'canceled',
+            duration,
+          }),
+        }).catch((err) => console.error('Error registrando llamada demo:', err));
+      }
+
+      setCallStatus('idle');
+      setIsMuted(false);
+      return;
+    }
+
     if (activeCallRef.current) {
       activeCallRef.current.disconnect();
     } else if (deviceRef.current) {
@@ -167,6 +229,10 @@ export function useTwilioDevice() {
 
   // Silenciar / Activar micrófono
   const toggleMute = () => {
+    if (isDemoMode) {
+      setIsMuted((prev) => !prev);
+      return;
+    }
     if (activeCallRef.current) {
       const nextMute = !isMuted;
       activeCallRef.current.mute(nextMute);
@@ -179,6 +245,7 @@ export function useTwilioDevice() {
     networkQuality,
     isMuted,
     isInitialized,
+    isDemoMode,
     error,
     makeCall,
     answerCall,

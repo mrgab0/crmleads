@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured } from '@/lib/runtime-config';
+import { listDemoWhatsAppConversations } from '@/lib/demo-store';
 import { Message } from '@/models/Message';
 import { whatsappSender } from '@/lib/twilio';
 
@@ -10,6 +12,12 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+
+    if (!isDatabaseConfigured()) {
+      return NextResponse.json({
+        conversations: listDemoWhatsAppConversations(whatsappSender),
+      });
     }
 
     await connectToDatabase();

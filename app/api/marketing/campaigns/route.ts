@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured } from '@/lib/runtime-config';
+import { createDemoCampaign, listDemoCampaigns } from '@/lib/demo-store';
 import { Contact } from '@/models/Contact';
 import { Campaign } from '@/models/Campaign';
 import { sendEmail } from '@/lib/email';
@@ -12,6 +14,10 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+
+    if (!isDatabaseConfigured()) {
+      return NextResponse.json({ campaigns: listDemoCampaigns() });
     }
 
     await connectToDatabase();
@@ -30,12 +36,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    await connectToDatabase();
     const { name, channel, subject, content, targetTags } = await req.json();
 
     if (!name || !channel || !content) {
       return NextResponse.json({ error: 'Datos incompletos de campaña' }, { status: 400 });
     }
+
+    if (!isDatabaseConfigured()) {
+      const result = createDemoCampaign({ name, channel, subject, content, targetTags });
+      return NextResponse.json(result);
+    }
+
+    await connectToDatabase();
 
     // Filtrar contactos que coincidan con los tags seleccionados y tengan consentimiento
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

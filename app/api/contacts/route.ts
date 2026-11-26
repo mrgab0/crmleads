@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured } from '@/lib/runtime-config';
+import { createDemoContact, listDemoContacts } from '@/lib/demo-store';
 import { Contact } from '@/models/Contact';
 
 export async function GET(req: NextRequest) {
@@ -11,7 +13,6 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    await connectToDatabase();
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search') || '';
     const tag = searchParams.get('tag') || '';
@@ -19,6 +20,14 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') || '';
     const limit = parseInt(searchParams.get('limit') || '50', 10);
     const page = parseInt(searchParams.get('page') || '1', 10);
+
+    if (!isDatabaseConfigured()) {
+      return NextResponse.json(
+        listDemoContacts({ search, tag, stage, status, page, limit })
+      );
+    }
+
+    await connectToDatabase();
     const skip = (page - 1) * limit;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,7 +82,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    await connectToDatabase();
     const body = await req.json();
 
     const {
@@ -96,6 +104,32 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    if (!isDatabaseConfigured()) {
+      const result = createDemoContact({
+        name,
+        phone,
+        email,
+        company,
+        position,
+        website,
+        status,
+        pipelineStage,
+        dealValue,
+        tags,
+        note,
+        author: session.user?.name || 'Agente',
+      });
+      if (result.conflict) {
+        return NextResponse.json(
+          { error: 'Ya existe un contacto con este número de teléfono' },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json({ contact: result.contact }, { status: 201 });
+    }
+
+    await connectToDatabase();
 
     // Normalizar formato de teléfono
     const cleanPhone = phone.trim();

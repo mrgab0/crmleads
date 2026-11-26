@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured } from '@/lib/runtime-config';
+import {
+  deleteDemoContactById,
+  getDemoContactById,
+  updateDemoContactById,
+} from '@/lib/demo-store';
 import { Contact } from '@/models/Contact';
 
 export async function GET(
@@ -12,6 +18,14 @@ export async function GET(
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+
+    if (!isDatabaseConfigured()) {
+      const contact = getDemoContactById(params.id);
+      if (!contact) {
+        return NextResponse.json({ error: 'Contacto no encontrado' }, { status: 404 });
+      }
+      return NextResponse.json({ contact });
     }
 
     await connectToDatabase();
@@ -38,7 +52,6 @@ export async function PUT(
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    await connectToDatabase();
     const body = await req.json();
 
     const allowedFields = [
@@ -62,6 +75,16 @@ export async function PUT(
         updateData[field] = body[field];
       }
     }
+
+    if (!isDatabaseConfigured()) {
+      const updated = updateDemoContactById(params.id, updateData);
+      if (!updated) {
+        return NextResponse.json({ error: 'Contacto no encontrado' }, { status: 404 });
+      }
+      return NextResponse.json({ contact: updated });
+    }
+
+    await connectToDatabase();
 
     const updated = await Contact.findByIdAndUpdate(
       params.id,
@@ -88,6 +111,14 @@ export async function DELETE(
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+
+    if (!isDatabaseConfigured()) {
+      const removed = deleteDemoContactById(params.id);
+      if (!removed) {
+        return NextResponse.json({ error: 'Contacto no encontrado' }, { status: 404 });
+      }
+      return NextResponse.json({ success: true, message: 'Contacto eliminado' });
     }
 
     await connectToDatabase();

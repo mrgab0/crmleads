@@ -1,6 +1,7 @@
 import { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { connectToDatabase } from './mongodb';
+import { isDatabaseConfigured } from './runtime-config';
 import { User } from '@/models/User';
 
 export const authOptions: NextAuthOptions = {
@@ -19,8 +20,8 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
-        const adminEmail = process.env.ADMIN_EMAIL || 'admin@lead.com';
-        const adminPassword = process.env.ADMIN_PASSWORD || 'changeme123';
+        const adminEmail = process.env.ADMIN_EMAIL || 'admin@crmleads.com';
+        const adminPassword = process.env.ADMIN_PASSWORD || 'admin123';
 
         // 1. Fallback / Superadmin por variables de entorno
         if (
@@ -37,7 +38,7 @@ export const authOptions: NextAuthOptions = {
 
         // 2. Verificación en base de datos MongoDB si está configurada
         try {
-          if (process.env.MONGODB_URI) {
+          if (isDatabaseConfigured()) {
             await connectToDatabase();
             const user = await User.findOne({ email: credentials.email.toLowerCase() });
             if (user && user.password === credentials.password) {

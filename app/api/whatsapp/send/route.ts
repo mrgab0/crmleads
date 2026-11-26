@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured, isTwilioConfigured } from '@/lib/runtime-config';
+import { createDemoWhatsAppMessage } from '@/lib/demo-store';
 import { Message } from '@/models/Message';
 import { Contact } from '@/models/Contact';
 import { sendWhatsAppMessage, whatsappSender } from '@/lib/twilio';
@@ -26,16 +28,27 @@ export async function POST(req: NextRequest) {
     const cleanFrom = whatsappSender.replace('whatsapp:', '').trim();
 
     let twilioMsgSid = '';
-    try {
-      const twilioRes = await sendWhatsAppMessage({
+    if (isTwilioConfigured()) {
+      try {
+        const twilioRes = await sendWhatsAppMessage({
+          to: cleanTo,
+          body,
+          mediaUrl,
+        });
+        twilioMsgSid = twilioRes.sid;
+      } catch (twilioErr) {
+        console.error('Error al enviar WhatsApp vía Twilio:', twilioErr);
+      }
+    }
+
+    if (!isDatabaseConfigured()) {
+      const message = createDemoWhatsAppMessage({
+        from: cleanFrom,
         to: cleanTo,
         body,
         mediaUrl,
       });
-      twilioMsgSid = twilioRes.sid;
-    } catch (twilioErr) {
-      console.error('Error al enviar WhatsApp vía Twilio:', twilioErr);
-      // Si estamos en entorno de desarrollo sin saldo o credenciales sandbox
+      return NextResponse.json({ success: true, message });
     }
 
     await connectToDatabase();

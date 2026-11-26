@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured } from '@/lib/runtime-config';
+import { addDemoContactNote } from '@/lib/demo-store';
 import { Contact } from '@/models/Contact';
 import { sendEmail } from '@/lib/email';
 
@@ -38,17 +40,24 @@ export async function POST(req: NextRequest) {
 
     // Registrar en el timeline del contacto si se envió contactId
     if (contactId) {
-      await connectToDatabase();
-      await Contact.findByIdAndUpdate(contactId, {
-        $push: {
-          notes: {
-            text: `✉️ [Email Enviado] Asunto: "${subject}"\n${message}`,
-            author: session.user?.name || 'Agente',
-            createdAt: new Date(),
+      const noteText = `✉️ [Email Enviado] Asunto: "${subject}"\n${message}`;
+      const author = session.user?.name || 'Agente';
+
+      if (!isDatabaseConfigured()) {
+        addDemoContactNote(contactId, noteText, author);
+      } else {
+        await connectToDatabase();
+        await Contact.findByIdAndUpdate(contactId, {
+          $push: {
+            notes: {
+              text: noteText,
+              author,
+              createdAt: new Date(),
+            },
           },
-        },
-        $set: { lastContact: new Date() },
-      });
+          $set: { lastContact: new Date() },
+        });
+      }
     }
 
     return NextResponse.json({ success: true, messageId: result.id });

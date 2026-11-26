@@ -25,6 +25,44 @@ jobs:
           echo "Running TypeScript compiler check..."
           npx tsc --noEmit
 
+      - name: Ensure Essential Auth Env Vars in Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          echo "Checking existing Vercel environment variables..."
+          EXISTING_KEYS=$(curl -s "https://api.vercel.com/v9/projects/prj_5cVcatp731kiwutA3U0RDbXbqqvP/env?teamId=team_qg3qxgryuQ89HGdoGZOJrlWg" \
+            -H "Authorization: Bearer $VERCEL_TOKEN" | jq -r '.envs[]?.key // empty')
+
+          ensure_env() {
+            local KEY="$1"
+            local VALUE="$2"
+            if echo "$EXISTING_KEYS" | grep -qx "$KEY"; then
+              echo "✓ $KEY already exists in Vercel (skipping)"
+            else
+              echo "+ Creating $KEY in Vercel..."
+              PAYLOAD=$(jq -n --arg k "$KEY" --arg v "$VALUE" '{
+                key: $k,
+                value: $v,
+                type: "encrypted",
+                target: ["production", "preview", "development"]
+              }')
+              RESP=$(curl -s -X POST "https://api.vercel.com/v10/projects/prj_5cVcatp731kiwutA3U0RDbXbqqvP/env?teamId=team_qg3qxgryuQ89HGdoGZOJrlWg&upsert=true" \
+                -H "Authorization: Bearer $VERCEL_TOKEN" \
+                -H "Content-Type: application/json" \
+                -d "$PAYLOAD")
+              if echo "$RESP" | jq -e '.error' >/dev/null 2>&1; then
+                echo "❌ Failed setting $KEY: $RESP"
+                exit 1
+              fi
+              echo "✅ $KEY configured in Vercel"
+            fi
+          }
+
+          ensure_env "NEXTAUTH_URL" "https://crmleads-xi.vercel.app"
+          ensure_env "NEXTAUTH_SECRET" "$(openssl rand -hex 32)"
+          ensure_env "ADMIN_EMAIL" "admin@crmleads.com"
+          ensure_env "ADMIN_PASSWORD" "admin123"
+
       - name: Trigger Vercel Production Deployment via API
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured } from '@/lib/runtime-config';
+import { createDemoCall, listDemoCalls } from '@/lib/demo-store';
 import { Call } from '@/models/Call';
 
 export async function GET(req: NextRequest) {
@@ -11,10 +13,15 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    await connectToDatabase();
     const { searchParams } = new URL(req.url);
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const page = parseInt(searchParams.get('page') || '1', 10);
+
+    if (!isDatabaseConfigured()) {
+      return NextResponse.json(listDemoCalls(page, limit));
+    }
+
+    await connectToDatabase();
     const skip = (page - 1) * limit;
 
     const [calls, total] = await Promise.all([
@@ -41,9 +48,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    await connectToDatabase();
     const body = await req.json();
     const { from, to, direction, status, duration } = body;
+
+    if (!isDatabaseConfigured()) {
+      const call = createDemoCall({ from, to, direction, status, duration });
+      return NextResponse.json({ call }, { status: 201 });
+    }
+
+    await connectToDatabase();
 
     const newCall = await Call.create({
       from,

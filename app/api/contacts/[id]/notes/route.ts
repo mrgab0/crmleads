@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { connectToDatabase } from '@/lib/mongodb';
+import { isDatabaseConfigured } from '@/lib/runtime-config';
+import { addDemoContactNote } from '@/lib/demo-store';
 import { Contact } from '@/models/Contact';
 
 export async function POST(
@@ -21,11 +23,21 @@ export async function POST(
       return NextResponse.json({ error: 'El contenido de la nota es requerido' }, { status: 400 });
     }
 
+    const author = session.user?.name || session.user?.email || 'Agente';
+
+    if (!isDatabaseConfigured()) {
+      const notes = addDemoContactNote(params.id, text, author);
+      if (!notes) {
+        return NextResponse.json({ error: 'Contacto no encontrado' }, { status: 404 });
+      }
+      return NextResponse.json({ success: true, notes });
+    }
+
     await connectToDatabase();
 
     const note = {
       text,
-      author: session.user?.name || session.user?.email || 'Agente',
+      author,
       createdAt: new Date(),
     };
 
