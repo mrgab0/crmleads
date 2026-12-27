@@ -8,7 +8,7 @@ import {
   UserPlus,
   Eye,
   Tag,
-  Filter,
+  Calendar,
   DollarSign,
   ChevronLeft,
   ChevronRight,
@@ -56,6 +56,7 @@ export function ContactsTable() {
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState('');
   const [selectedStage, setSelectedStage] = useState('');
+  const [onlyToday, setOnlyToday] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
@@ -70,6 +71,7 @@ export function ContactsTable() {
     if (search) params.set('search', search);
     if (selectedTag) params.set('tag', selectedTag);
     if (selectedStage) params.set('stage', selectedStage);
+    if (onlyToday) params.set('today', 'true');
     params.set('page', page.toString());
     params.set('limit', '25');
 
@@ -82,7 +84,7 @@ export function ContactsTable() {
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, [search, selectedTag, selectedStage, page]);
+  }, [search, selectedTag, selectedStage, onlyToday, page]);
 
   useEffect(() => {
     loadContacts();
@@ -98,6 +100,7 @@ export function ContactsTable() {
     setSearch('');
     setSelectedTag('');
     setSelectedStage('');
+    setOnlyToday(false);
     setPage(1);
   };
 
@@ -130,8 +133,25 @@ export function ContactsTable() {
             </button>
           </form>
 
-          {/* Filtros de Segmentación (Tags y Pipeline) */}
+          {/* Filtros de Segmentación (Leads de Hoy, Tags y Pipeline) */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Filtro rápido: Leads de Hoy */}
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyToday((prev) => !prev);
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border transition-colors ${
+                onlyToday
+                  ? 'bg-emerald-500 text-white border-emerald-500 shadow-sm'
+                  : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+              }`}
+            >
+              <Calendar size={14} />
+              Leads de Hoy
+            </button>
+
             {/* Filtro por Etapa */}
             <select
               value={selectedStage}
@@ -168,7 +188,7 @@ export function ContactsTable() {
               </select>
             )}
 
-            {(selectedTag || selectedStage || search) && (
+            {(selectedTag || selectedStage || search || onlyToday) && (
               <button
                 onClick={handleResetFilters}
                 className="text-xs text-brand-600 dark:text-brand-400 hover:underline px-1"

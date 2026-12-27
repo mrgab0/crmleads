@@ -18,12 +18,13 @@ export async function GET(req: NextRequest) {
     const tag = searchParams.get('tag') || '';
     const stage = searchParams.get('stage') || '';
     const status = searchParams.get('status') || '';
+    const today = searchParams.get('today') === 'true';
     const limit = parseInt(searchParams.get('limit') || '50', 10);
     const page = parseInt(searchParams.get('page') || '1', 10);
 
     if (!isDatabaseConfigured()) {
       return NextResponse.json(
-        listDemoContacts({ search, tag, stage, status, page, limit })
+        listDemoContacts({ search, tag, stage, status, today, page, limit })
       );
     }
 
@@ -31,16 +32,29 @@ export async function GET(req: NextRequest) {
     const skip = (page - 1) * limit;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const filter: Record<string, any> = {};
+    const andConditions: Record<string, any>[] = [];
 
     if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { company: { $regex: search, $options: 'i' } },
-      ];
+      andConditions.push({
+        $or: [
+          { name: { $regex: search, $options: 'i' } },
+          { phone: { $regex: search, $options: 'i' } },
+          { email: { $regex: search, $options: 'i' } },
+          { company: { $regex: search, $options: 'i' } },
+        ],
+      });
     }
+
+    if (today) {
+      const since = new Date(Date.now() - 24 * 3_600_000);
+      andConditions.push({
+        $or: [{ createdAt: { $gte: since } }, { lastContact: { $gte: since } }],
+      });
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const filter: Record<string, any> =
+      andConditions.length > 0 ? { $and: andConditions } : {};
 
     if (tag) {
       filter.tags = tag;

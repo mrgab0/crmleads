@@ -240,11 +240,13 @@ export function listDemoContacts(params: {
   tag?: string;
   stage?: string;
   status?: string;
+  today?: boolean;
   page?: number;
   limit?: number;
 }) {
   const store = getStore();
-  const { search = '', tag = '', stage = '', status = '', page = 1, limit = 50 } = params;
+  const { search = '', tag = '', stage = '', status = '', today = false, page = 1, limit = 50 } = params;
+  const sinceMs = Date.now() - 24 * 3_600_000;
 
   const q = search.trim().toLowerCase();
   const filtered = store.contacts
@@ -260,6 +262,11 @@ export function listDemoContacts(params: {
       if (tag && !c.tags.includes(tag)) return false;
       if (stage && c.pipelineStage !== stage) return false;
       if (status && c.status !== status) return false;
+      if (today) {
+        const createdMs = new Date(c.createdAt).getTime();
+        const lastContactMs = c.lastContact ? new Date(c.lastContact).getTime() : 0;
+        if (createdMs < sinceMs && lastContactMs < sinceMs) return false;
+      }
       return true;
     })
     .sort((a, b) => {
@@ -574,3 +581,121 @@ export function createDemoCampaign(input: {
   store.campaigns.unshift(campaign);
   return { campaign, sent: recipients.length, failed: 0 };
 }
+
+export function normalizePhoneNumber(phone: string): string {
+  const trimmed = phone.trim();
+  const hasPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  return hasPlus ? `+${digits}` : digits;
+}
+
+export interface UpsertDemoLeadInput {
+  name: string;
+  phone: string;
+  email?: string;
+  company?: string;
+  position?: string;
+  website?: string;
+  status?: ContactStatus;
+  pipelineStage?: PipelineStage;
+  dealValue?: number;
+  tags?: string[];
+  marketingConsent?: Partial<MarketingConsent>;
+  note?: string;
+  source?: string;
+}
+
+export function upsertDemoLead(input: UpsertDemoLeadInput): {
+  contact: ContactRecord;
+  action: 'created' | 'updated';
+} {
+  const store = getStore();
+  const cleanPhone = normalizePhoneNumber(input.phone);
+  const now = new Date().toISOString();
+  const dateTag = `Fecha: ${now.slice(0, 10)}`;
+  const incomingTags = Array.isArray(input.tags)
+    ? input.tags.map((t) => t.trim()).filter(Boolean)
+    : [];
+  const mergedAutoTags = Array.from(
+    new Set([...incomingTags, 'Ingest-Externo', dateTag])
+  );
+
+  const existing = store.contacts.find(
+    (c) => normalizePhoneNumber(c.phone) === cleanPhone
+  );
+
+  if (existing) {
+    if (input.name?.trim()) existing.name = input.name.trim();
+    if (input.email?.trim()) existing.email = input.email.trim().toLowerCase();
+    if (input.company?.trim()) existing.company = input.company.trim();
+    if (input.position?.trim()) existing.position = input.position.trim();
+    if (input.website?.trim()) existing.website = input.website.trim();
+    if (input.status) existing.status = input.status;
+    if (input.pipelineStage) existing.pipelineStage = input.pipelineStage;
+    if (typeof input.dealValue === 'number' && !Number.isNaN(input.dealValue)) {
+      existing.dealValue = input.dealValue;
+    }
+    if (input.marketingConsent) {
+      existing.marketingConsent = {
+        ...existing.marketingConsent,
+        ...input.marketingConsent,
+      };
+    }
+
+    existing.tags = Array.from(new Set([...(existing.tags || []), ...mergedAutoTags]));
+
+    if (input.note?.trim()) {
+      existing.notes.push({
+        _id: `note-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        text: input.note.trim(),
+        author: input.source || 'Ingest API',
+        createdAt: now,
+      });
+    }
+
+    existing.lastContact = now;
+    existing.updatedAt = now;
+    return { contact: existing, action: 'updated' };
+  }
+
+  const notes: ContactNote[] = input.note?.trim()
+    ? [
+        {
+          _id: `note-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          text: input.note.trim(),
+          author: input.source || 'Ingest API',
+          createdAt: now,
+        },
+      ]
+    : [];
+
+  const contact: ContactRecord = {
+    _id: `demo-contact-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    name: input.name.trim(),
+    phone: cleanPhone,
+    email: input.email ? input.email.trim().toLowerCase() : undefined,
+    company: input.company ? input.company.trim() : undefined,
+    position: input.position ? input.position.trim() : undefined,
+    website: input.website ? input.website.trim() : undefined,
+    status: input.status || 'lead',
+    pipelineStage: input.pipelineStage || 'nuevo',
+    dealValue:
+      typeof input.dealValue === 'number' && !Number.isNaN(input.dealValue)
+        ? input.dealValue
+        : 0,
+    tags: mergedAutoTags,
+    marketingConsent: {
+      email: input.marketingConsent?.email ?? true,
+      whatsapp: input.marketingConsent?.whatsapp ?? true,
+      sms: input.marketingConsent?.sms ?? false,
+    },
+    notes,
+    lastContact: now,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  store.contacts.unshift(contact);
+  return { contact, action: 'created' };
+}
+
